@@ -73,7 +73,9 @@ docs/
 ## Deploy
 
 Requirements: the Databricks CLI (0.240 or newer) on your PATH, a CLI profile
-authenticated to your workspace, and a serverless SQL warehouse in that workspace.
+authenticated to your workspace, Unity Catalog with permission to create a catalog (or an
+existing one you can create schemas in, set with `SOLARIS_CATALOG`), and a serverless SQL
+warehouse. The deployer uses only the Python standard library.
 
 ```bash
 databricks auth login --host https://<your-workspace-host> --profile my-workspace
@@ -83,14 +85,30 @@ python3 deploy.py --profile my-workspace                      # full build
 python3 deploy.py --profile my-workspace --skip-data          # refresh models and dashboards only
 ```
 
-Optional flags: `--warehouse <id>` to pin a warehouse (otherwise one is discovered), and
-`--parent-path` to choose the workspace folder for dashboards and notebooks. The catalog
-name defaults to `solaris_retail_demo` and can be changed with the `SOLARIS_CATALOG`
-environment variable.
+Optional flags: `--warehouse <id>` to pin a warehouse (otherwise a serverless one is
+discovered), and `--parent-path` to choose the workspace folder for dashboards and
+notebooks. The catalog name defaults to `solaris_retail_demo` and can be changed with the
+`SOLARIS_CATALOG` environment variable.
+
+**Verified run** (Azure workspace, CLI 1.20.0, serverless starter warehouse): a clean
+`deploy.py` finished in about 70 seconds with exit code 0, producing 1,899,319 sales rows
+plus dimensions. A re-run with `--skip-data` takes about a minute. The Act 4 notebook ran
+once on serverless compute in about one minute.
+
+**What you should see:** six `! skipped` lines when the workspace tag policy rejects the
+`pii` values (see Troubleshooting). The deployer then lists the skipped statements and
+writes the live links to `docs/links.md`.
+
+**Cost:** serverless SQL only, for the build (a few minutes of warehouse time) and any
+dashboard or Genie use. Storage is small. The SQL alert is created paused, so nothing runs
+on a schedule until you resume it.
 
 The deployer is idempotent: each object is created or replaced by name, so a second run
 repairs drift. It writes the URLs of the objects it created to `docs/links.md`, which is
 git-ignored because it points at your workspace.
+
+Statements that fail for a known, non-fatal reason are skipped and listed at the end, so
+the rest of the build still completes. Re-run the deployer to retry them.
 
 ## Run the demo
 
@@ -102,6 +120,19 @@ git-ignored because it points at your workspace.
    python3 scripts/automate_ops.py --profile my-workspace          # read-only report
    python3 scripts/automate_ops.py --profile my-workspace --apply  # also create missing governance groups
    ```
+
+3. Optional: resume the inventory alert. It is created paused, so nothing runs on a
+   schedule after a deploy. To demo the daily check, resume it in the SQL Alerts UI.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `! skipped (the workspace governed tag policy ...)` | The workspace's `pii` tag policy allows only some values. Set the values in `sql/03_governance.sql` to ones your policy allows. Masks and row filters still apply. |
+| `! skipped (a system table is still synchronizing ...)` | Re-run `python3 deploy.py --profile my-workspace --skip-data` after a few minutes. |
+| `Genie API not available` or `Alert API not available` | Create the object by hand from the printed instructions. The rest of the build is unaffected. |
+| `v_metric_lineage` is empty | `system.access.table_lineage` fills in after queries run, and can lag by an hour or two. `v_metric_lineage_static` is always populated. |
+| `The table or view ... cannot be found` | The catalog was not created. Check that your user can create catalogs, or set `SOLARIS_CATALOG` to a catalog you own. |
 
 ## Notes from building it
 

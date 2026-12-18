@@ -24,7 +24,7 @@ One command deploys, into any Databricks workspace:
 - A governed **metric view**, one definition consumed by every surface.
 - **PII auto-classification**, column masks, and row-level security.
 - Two **AI/BI dashboards** (Sales + FinOps) and a bilingual **Genie** space.
-- `AI_FORECAST` revenue forecast, an **anomaly-detection** view, a live **SQL alert**,
+- `AI_FORECAST` revenue forecast, an **anomaly-detection** view, an inventory **SQL alert** (created paused),
   a **research notebook**, and real **system-table** cost + audit views.
 
 All of it is code in this repo, reproducible and multi-environment.
@@ -33,7 +33,7 @@ All of it is code in this repo, reproducible and multi-environment.
 
 ## 2. Prerequisites (5 minutes)
 
-1. **Databricks CLI v1.10+**, check with `databricks --version`.
+1. **Databricks CLI 0.240 or newer** (verified with 1.20.0), check with `databricks --version`.
    Install: <https://docs.databricks.com/dev-tools/cli/install.html>
 2. **Authenticate** a profile to your workspace:
    ```bash
@@ -65,7 +65,7 @@ and writes the live URLs to **`docs/links.md`**.
   ```
 
 When it finishes, open **`docs/links.md`**, your live links are there. The full
-presenter script is **`docs/walkthrough.html`** (open in a browser).
+presenter script is the runbook notebook **`00_index`** (see section 4).
 
 ---
 
@@ -78,8 +78,6 @@ presenter script is **`docs/walkthrough.html`** (open in a browser).
   an audience. Every markdown cell has a **SAY** (what to say) and **SHOW** (what to
   point at); every code cell is the live proof. This is the easiest way to present ,
   you never leave the workspace.
-- **The HTML walkthrough**, `docs/walkthrough.html`, a polished second-screen
-  presenter script with talk tracks and live links.
 
 Or just follow the table below. Open `docs/links.md` for the exact URLs. Act by act:
 
@@ -101,8 +99,9 @@ Or just follow the table below. Open `docs/links.md` for the exact URLs. Act by 
    Excel, and Genie, because it's enforced on the base table.
 3. **`AI_FORECAST`**, a 6-month revenue forecast with confidence bands, on the same
    governed metric, not a separate tool, not a copy of the data.
-4. **Live anomaly alert**, the Porto Gaia stockout is detected by a z-score view and
-   fires a scheduled SQL alert. Detection and action on one foundation.
+4. **Inventory anomaly alert**, the Porto Gaia stockout is detected by a view and
+   can drive a scheduled SQL alert. The alert is created paused; resume it in the
+   SQL Alerts UI (it runs daily at 08:00 Lisbon time). Detection and action on one foundation.
 5. **Real cost + audit**, `system.billing.usage` attributes every DBU;
    `system.access.audit` shows who touched PII. Cost is a governance capability.
 
@@ -112,13 +111,15 @@ Or just follow the table below. Open `docs/links.md` for the exact URLs. Act by 
 
 | Symptom | What it means / fix |
 |---------|---------------------|
-| Governed tag step errors on a value | The workspace's `pii` tag policy only accepts `{CONTACT, FINANCIAL, GOVERNMENT_ID, HEALTH, BIOMETRIC, NONE}`. The rest still deploys. |
-| `[6c/8] Genie space` prints an "API not available" note | Import `assets/genie_agent.json` via the genie-agents skill. Also note: each deploy currently creates a **new** Genie id, grab it from `docs/links.md` and update `assets/dashboard_sales.json` `overrideId` + `docs/walkthrough.html` if you want the links to match. |
+| `! skipped` lines for `pii` tags | The workspace's governed tag policy rejects some values in `sql/03_governance.sql`. In the verified workspace it accepted only `SSN, EMAIL, PHONE, ADDRESS`; in the authoring workspace it accepted `{CONTACT, FINANCIAL, GOVERNMENT_ID, HEALTH, BIOMETRIC, NONE}`. The deployer skips those statements and lists them at the end. Column masks and row filters still apply. The `PII classified columns` tile in the FinOps dashboard stays empty until the tags are set, so use values your policy allows. |
+| `[6c/8] Genie space` prints an "API not available" note | Import `assets/genie_agent.json` through the Genie UI or the genie-agents skill. The deployer reuses an existing space with the same title, so re-runs do not create duplicates. |
 | `v_metric_lineage` returns no rows on a fresh deploy | `system.access.table_lineage` populates only after queries run and can lag 1-2h. Use the **Catalog Explorer → Lineage** tab (instant, visual) and `v_metric_lineage_static` (always populated). |
 | PII-access audit shows few/no rows | `system.access.audit` fills as people query; `request_params` values may be masked for non-admins. The view still runs. |
 | Alert step prints "API not available" | Create it from `solaris_retail_demo.governance.v_inventory_anomalies` in the SQL Alerts UI. |
+| `! skipped ... system table is still synchronizing` | `system.access.table_lineage` was not usable right after the workspace was created. Re-run `python3 deploy.py --profile my-workspace --skip-data` later to create `v_metric_lineage`. |
 
 ---
 
-**For AI agents continuing this project:** read [`AGENTS.md`](../AGENTS.md), full data
-model, live-AI details, deploy internals, and the gotchas that cost real debugging time.
+**Deploy internals:** `deploy.py` is the single source of truth. Each SQL file is split on
+top-level semicolons, and each dashboard, Genie space, notebook and alert is created or
+updated by name.
