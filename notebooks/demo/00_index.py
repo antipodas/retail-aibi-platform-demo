@@ -35,7 +35,7 @@
 # MAGIC 1. **Portuguese in → governed SQL out** (Genie).
 # MAGIC 2. **Mask once, protect everywhere** (base-table PII masking).
 # MAGIC 3. **`AI_FORECAST`** on the same governed metric.
-# MAGIC 4. **Live anomaly alert** firing on the Porto Gaia stockout.
+# MAGIC 4. **Inventory anomaly alert** on the Porto Gaia stockout (created paused: resume it in SQL Alerts first).
 # MAGIC 5. **Real `system.billing.usage` cost**, cost as a governance capability.
 
 # COMMAND ----------

@@ -42,7 +42,9 @@ SELECT
   round((s.units_on_hand - s.prev_units) / NULLIF(s.prev_units, 0), 4)        AS dod_pct,
   CASE
     WHEN (s.units_on_hand - s.avg_units) / NULLIF(s.stddev_units, 0) < -3 THEN true
-    WHEN (s.units_on_hand - s.prev_units) / NULLIF(s.prev_units, 0)  < -0.5 THEN true
+    -- a one-day drop of 90% or more: only the deliberate stockout qualifies in the
+    -- synthetic data (a looser cut-off flags over a thousand ordinary store-days)
+    WHEN (s.units_on_hand - s.prev_units) / NULLIF(s.prev_units, 0)  < -0.9 THEN true
     ELSE false
   END                                                                          AS is_anomaly
 FROM scored s

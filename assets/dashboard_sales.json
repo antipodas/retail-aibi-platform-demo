@@ -10,7 +10,7 @@
         "  MEASURE(`Margin Value`) AS margin_value,\n",
         "  MEASURE(`Margin Pct`) AS margin_pct,\n",
         "  MEASURE(`Avg Unit Price`) AS avg_price\n",
-        "FROM mv_sales_performance\n",
+        "FROM solaris_retail_demo.governance.mv_sales_performance\n",
         "GROUP BY ALL"
       ]
     },
