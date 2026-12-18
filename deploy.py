@@ -74,6 +74,16 @@ def run(args: list[str], *, check: bool = True, quiet: bool = False) -> str:
     return r.stdout
 
 
+# Error codes that do not stop the deploy. The statement is skipped and listed at the end.
+NON_FATAL_ERRORS = {
+    "UC_TAG_POLICY_VALUE_NOT_ALLOWED":
+        "the workspace governed tag policy does not allow this tag value; masks still apply",
+    "DELTA_SHARING_PROVISIONING_STATE_NOT_ACTIVE":
+        "a system table is still synchronizing; re-run deploy.py later to create this view",
+}
+SKIPPED: list[tuple[str, str]] = []
+
+
 def dbx(profile: str, *args: str, **kw) -> str:
     return run(["databricks", *args, "--profile", profile], **kw)
 
@@ -103,6 +113,13 @@ def sql_exec(profile: str, warehouse: str, statement: str) -> dict:
         state = resp.get("status", {}).get("state")
     if state == "FAILED":
         err = resp.get("status", {}).get("error", {}).get("message", "unknown")
+        # Known non-fatal conditions: report, record, and continue. The deployer is
+        # idempotent, so a re-run completes the skipped statements later.
+        for code, why in NON_FATAL_ERRORS.items():
+            if code in err:
+                print(f"  ! skipped ({why}): {err.splitlines()[0][:160]}")
+                SKIPPED.append((statement.splitlines()[0][:90], why))
+                return resp
         raise SystemExit(f"SQL failed: {err}\n---\n{statement[:400]}")
     return resp
 
@@ -121,7 +138,9 @@ def split_statements(sql_text: str) -> list[str]:
         if "$$" in line:
             in_dollar = not in_dollar if line.count("$$") % 2 else in_dollar
         buf.append(line)
-        if line.rstrip().endswith(";") and not in_dollar:
+        # ignore trailing "-- comment" when looking for the statement terminator
+        code_end = re.sub(r"\s--.*$", "", line).rstrip()
+        if code_end.endswith(";") and not in_dollar:
             stmt = "\n".join(buf).strip().rstrip(";").strip()
             if stmt:
                 out.append(stmt)
@@ -341,8 +360,10 @@ def step_alert(profile: str, warehouse: str, parent_path: str,
                 "subscriptions": [{"user_email": user_email}],
             },
         },
+        # Created paused so a deploy never leaves a recurring job running. Resume it in
+        # the SQL Alerts UI (or set pause_status to UNPAUSED) for the live demo.
         "schedule": {"quartz_cron_schedule": "0 0 8 * * ?",
-                     "timezone_id": "Europe/Lisbon", "pause_status": "UNPAUSED"},
+                     "timezone_id": "Europe/Lisbon", "pause_status": "PAUSED"},
         "parent_path": parent_path,
     }
     # find existing by display name
@@ -467,7 +488,11 @@ def main() -> None:
     notebook_path = step_notebooks(args.profile, parent)
     alert_id = step_alert(args.profile, wh, parent, me)
     write_links(args.profile, dash_ids, genie_id, alert_id, notebook_path, parent)
-    print("\n✅ Done. Open docs/walkthrough.html for the presenter runbook.")
+    if SKIPPED:
+        print("\n! Skipped statements (re-run deploy.py to retry them):")
+        for head, why in SKIPPED:
+            print(f"  - {head}  [{why}]")
+    print("\n✅ Done. Open docs/links.md for the live links.")
 
 
 if __name__ == "__main__":
