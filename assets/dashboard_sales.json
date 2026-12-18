@@ -1,0 +1,784 @@
+{
+  "datasets": [
+    {
+      "name": "ds_metrics",
+      "displayName": "Sales metrics (metric view)",
+      "queryLines": [
+        "SELECT `Date`, `Year`, `Month`, `Region`, `City`, `Store`, `Store Format`, `Category`, `Brand`, `Is Organic`,\n",
+        "  MEASURE(`Net Revenue`) AS net_revenue,\n",
+        "  MEASURE(`Units Sold`) AS units_sold,\n",
+        "  MEASURE(`Margin Value`) AS margin_value,\n",
+        "  MEASURE(`Margin Pct`) AS margin_pct,\n",
+        "  MEASURE(`Avg Unit Price`) AS avg_price\n",
+        "FROM mv_sales_performance\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_forecast",
+      "displayName": "Revenue forecast",
+      "queryLines": [
+        "WITH actuals AS (\n",
+        "  SELECT DATE_TRUNC('MONTH', date_key) AS month, SUM(units_sold*unit_price) AS revenue\n",
+        "  FROM solaris_retail_demo.retail_bigquery_erp.fact_sales\n",
+        "  WHERE DATE_TRUNC('MONTH', date_key) < DATE_TRUNC('MONTH', current_date())\n",
+        "  GROUP BY 1\n",
+        "),\n",
+        "dates AS (SELECT MAX(month) max_d, MIN(month) min_d FROM actuals),\n",
+        "forecast AS (\n",
+        "  SELECT month, revenue_forecast, revenue_upper, revenue_lower, CAST(NULL AS DOUBLE) AS revenue\n",
+        "  FROM AI_FORECAST(TABLE(actuals),\n",
+        "    horizon => (SELECT add_months(max_d, 6) FROM dates),\n",
+        "    time_col => 'month', value_col => 'revenue', parameters => '{\"global_floor\": 0}')\n",
+        "),\n",
+        "bridge AS (\n",
+        "  SELECT a.month, a.revenue AS revenue_forecast, a.revenue AS revenue_upper, a.revenue AS revenue_lower, a.revenue\n",
+        "  FROM actuals a JOIN dates d ON a.month = d.max_d\n",
+        ")\n",
+        "SELECT month, CAST(NULL AS DOUBLE) AS revenue_forecast, CAST(NULL AS DOUBLE) AS revenue_upper, CAST(NULL AS DOUBLE) AS revenue_lower, revenue FROM actuals\n",
+        "UNION ALL SELECT month, revenue_forecast, revenue_upper, revenue_lower, revenue FROM bridge\n",
+        "UNION ALL SELECT month, revenue_forecast, revenue_upper, revenue_lower, revenue FROM forecast\n",
+        "ORDER BY month"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Performance",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "textbox_spec": "# Solaris Retail · Net Revenue Performance"
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "subtitle",
+            "textbox_spec": "The lifecycle of one metric, governed once in `mv_sales_performance`, consumed everywhere. Net revenue, margin and forecast for Solaris Market stores across Portugal."
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 9,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "flt_region",
+            "queries": [
+              {
+                "name": "flt_region_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Region",
+                      "expression": "`Region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Region",
+                    "displayName": "Region",
+                    "queryName": "flt_region_q"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "flt_year",
+            "queries": [
+              {
+                "name": "flt_year_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Year",
+                      "expression": "`Year`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Year",
+                    "displayName": "Year",
+                    "queryName": "flt_year_q"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Year"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_revenue",
+            "queries": [
+              {
+                "name": "kpi_revenue_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(net_revenue)",
+                  "displayName": "Net Revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net Revenue"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_units",
+            "queries": [
+              {
+                "name": "kpi_units_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(units_sold)",
+                  "displayName": "Units Sold",
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units Sold"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_margin",
+            "queries": [
+              {
+                "name": "kpi_margin_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "avg(margin_pct)",
+                      "expression": "SUM(`margin_value`) / SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(margin_pct)",
+                  "displayName": "Margin %",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Margin %"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_price",
+            "queries": [
+              {
+                "name": "kpi_price_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "avg(avg_price)",
+                      "expression": "SUM(`net_revenue`) / SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(avg_price)",
+                  "displayName": "Avg Unit Price",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Unit Price"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "trend",
+            "queries": [
+              {
+                "name": "trend_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Month",
+                      "expression": "`Month`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net Revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Monthly net revenue, note the August & December peaks"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "by_region",
+            "queries": [
+              {
+                "name": "by_region_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Region",
+                      "expression": "`Region`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net Revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact"
+                  }
+                },
+                "y": {
+                  "fieldName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Region"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net revenue by region"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "by_category",
+            "queries": [
+              {
+                "name": "by_category_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Category",
+                      "expression": "`Category`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net Revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact"
+                  }
+                },
+                "y": {
+                  "fieldName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Category"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net revenue by category"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "top_stores",
+            "queries": [
+              {
+                "name": "top_stores_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Store",
+                      "expression": "`Store`"
+                    },
+                    {
+                      "name": "Region",
+                      "expression": "`Region`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    },
+                    {
+                      "name": "avg(margin_pct)",
+                      "expression": "SUM(`margin_value`) / SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "Store",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "Region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "sum(net_revenue)",
+                    "displayName": "Net Revenue",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "EUR",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg(margin_pct)",
+                    "displayName": "Margin %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stores by net revenue"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "organic",
+            "queries": [
+              {
+                "name": "organic_q",
+                "query": {
+                  "datasetName": "ds_metrics",
+                  "fields": [
+                    {
+                      "name": "Is Organic",
+                      "expression": "`Is Organic`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net Revenue"
+                },
+                "color": {
+                  "fieldName": "Is Organic",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Organic"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Organic vs conventional"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "forecast",
+            "queries": [
+              {
+                "name": "forecast_q",
+                "query": {
+                  "datasetName": "ds_forecast",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "revenue",
+                      "expression": "`revenue`"
+                    },
+                    {
+                      "name": "revenue_forecast",
+                      "expression": "`revenue_forecast`"
+                    },
+                    {
+                      "name": "revenue_upper",
+                      "expression": "`revenue_upper`"
+                    },
+                    {
+                      "name": "revenue_lower",
+                      "expression": "`revenue_lower`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "forecast-line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "original": {
+                    "fieldName": "revenue",
+                    "displayName": "Net Revenue"
+                  },
+                  "prediction": {
+                    "fieldName": "revenue_forecast",
+                    "displayName": "Forecast"
+                  },
+                  "predictionUpper": {
+                    "fieldName": "revenue_upper"
+                  },
+                  "predictionLower": {
+                    "fieldName": "revenue_lower"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net revenue forecast, AI_FORECAST, 6 months ahead with confidence bands"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FAF9F7",
+        "dark": "#161311"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#211D1A"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#211D1A"
+      },
+      "fontColor": {
+        "light": "#1A1614",
+        "dark": "#F0EBE6"
+      },
+      "selectionColor": {
+        "light": "#E30613",
+        "dark": "#FF5A5F"
+      },
+      "visualizationColors": [
+        "#E30613",
+        "#F0662E",
+        "#F4A24C",
+        "#2E6E7E",
+        "#1D425C",
+        "#7A9E9F",
+        "#99DDB4"
+      ],
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 12,
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

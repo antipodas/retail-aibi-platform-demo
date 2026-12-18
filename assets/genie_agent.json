@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "config": {
+    "sample_questions": [
+      {"id": "10000000000000000000000000000001", "question": ["What was net revenue by region in 2025?"]},
+      {"id": "10000000000000000000000000000002", "question": ["How did organic products perform vs. last year in Porto stores?"]},
+      {"id": "10000000000000000000000000000003", "question": ["Quais foram as 10 lojas com maior faturacao em 2025?"]},
+      {"id": "10000000000000000000000000000004", "question": ["Show the monthly net revenue trend and highlight the peak month"]},
+      {"id": "10000000000000000000000000000005", "question": ["Which product categories have the highest margin percentage?"]},
+      {"id": "10000000000000000000000000000006", "question": ["Compare Lisboa vs Porto net revenue and units sold in 2025"]}
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {"identifier": "solaris_retail_demo.calendar_gcs.dim_calendar"},
+      {"identifier": "solaris_retail_demo.governance.mv_sales_performance"},
+      {"identifier": "solaris_retail_demo.product_sqlserver_mdm.dim_product"},
+      {"identifier": "solaris_retail_demo.retail_bigquery_erp.fact_sales"},
+      {"identifier": "solaris_retail_demo.store_oracle_erp.dim_store"}
+    ]
+  },
+  "instructions": {
+    "example_question_sqls": [
+      {
+        "id": "20000000000000000000000000000001",
+        "question": ["What was net revenue by region in 2025?"],
+        "sql": [
+          "SELECT `Region`, MEASURE(`Net Revenue`) AS net_revenue\n",
+          "FROM solaris_retail_demo.governance.mv_sales_performance\n",
+          "WHERE `Year` = 2025\n",
+          "GROUP BY ALL ORDER BY net_revenue DESC"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000002",
+        "question": ["How did organic products perform vs. last year in Porto stores?"],
+        "sql": [
+          "SELECT `Year`, `Is Organic`, MEASURE(`Net Revenue`) AS net_revenue, MEASURE(`Units Sold`) AS units\n",
+          "FROM solaris_retail_demo.governance.mv_sales_performance\n",
+          "WHERE `Region` = 'Porto'\n",
+          "GROUP BY ALL ORDER BY `Year`, `Is Organic`"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000003",
+        "question": ["Top 10 stores by net revenue in 2025"],
+        "sql": [
+          "SELECT `Store`, MEASURE(`Net Revenue`) AS net_revenue\n",
+          "FROM solaris_retail_demo.governance.mv_sales_performance\n",
+          "WHERE `Year` = 2025\n",
+          "GROUP BY ALL ORDER BY net_revenue DESC LIMIT 10"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000004",
+        "question": ["Monthly net revenue trend"],
+        "sql": [
+          "SELECT `Month`, MEASURE(`Net Revenue`) AS net_revenue\n",
+          "FROM solaris_retail_demo.governance.mv_sales_performance\n",
+          "GROUP BY ALL ORDER BY `Month`"
+        ]
+      }
+    ],
+    "text_instructions": [
+      {
+        "id": "30000000000000000000000000000001",
+        "content": [
+          "You are the Solaris Retail retail analytics assistant. Data covers Solaris Market stores across Portugal (regions: Lisboa, Porto, Norte, Centro, Algarve, Madeira, Acores, Alentejo) for 2024-2025.\n",
+          "ALWAYS prefer the governed metric view `solaris_retail_demo.governance.mv_sales_performance` for revenue, units, margin, and price questions. It joins stores, products, and calendar and enforces governance (row-level security, PII masking).\n",
+          "Measures MUST be wrapped in MEASURE(): `Net Revenue`, `Units Sold`, `Margin Value`, `Margin Pct`, `Avg Unit Price`, `Basket Lines`. Never SELECT * from the metric view.\n",
+          "Dimensions available: `Date`, `Year`, `Quarter`, `Month`, `Region`, `City`, `Store`, `Store Format`, `Category`, `Brand`, `Is Organic`. Use GROUP BY ALL.\n",
+          "Users may ask in Portuguese or English. 'faturacao'/'receita'/'vendas' = Net Revenue. 'loja' = Store. 'regiao' = Region. 'margem' = Margin. 'organico'/'bio' = Is Organic = true.\n",
+          "Net Revenue = sum of units_sold * unit_price. Margin Pct = margin value / net revenue (report as a percentage).\n",
+          "The business grew ~6% YoY from 2024 to 2025. August and December are peak-season months. For year-over-year comparisons, GROUP BY `Year` and filter or compare 2024 vs 2025.\n",
+          "Format revenue in euros (EUR). When a question is about a specific store or region, filter on that dimension."
+        ]
+      }
+    ]
+  }
+}

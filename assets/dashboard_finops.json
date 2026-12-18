@@ -1,0 +1,192 @@
+{
+  "datasets": [
+    {
+      "name": "ds_usage",
+      "displayName": "DBU usage by day & SKU",
+      "queryLines": [
+        "SELECT usage_date,\n",
+        "  CASE\n",
+        "    WHEN sku_name LIKE '%SQL%' THEN 'SQL / Warehousing'\n",
+        "    WHEN sku_name LIKE '%SERVERLESS_REAL_TIME_INFERENCE%' OR sku_name LIKE '%MODEL_SERVING%' OR sku_name LIKE '%ANTHROPIC%' THEN 'AI / Model Serving'\n",
+        "    WHEN sku_name LIKE '%JOBS%' OR sku_name LIKE '%DLT%' THEN 'Jobs / Pipelines'\n",
+        "    WHEN sku_name LIKE '%ALL_PURPOSE%' THEN 'Interactive'\n",
+        "    ELSE 'Platform / Other'\n",
+        "  END AS workload,\n",
+        "  usage_quantity AS dbus\n",
+        "FROM system.billing.usage\n",
+        "WHERE usage_date >= current_date() - 30"
+      ]
+    },
+    {
+      "name": "ds_pii",
+      "displayName": "Governed PII columns",
+      "queryLines": [
+        "SELECT schema_name AS source_system, table_name, column_name, tag_value AS classification\n",
+        "FROM solaris_retail_demo.information_schema.column_tags\n",
+        "WHERE tag_name = 'pii'\n",
+        "ORDER BY table_name, column_name"
+      ]
+    },
+    {
+      "name": "ds_audit",
+      "displayName": "PII access audit (30d)",
+      "queryLines": [
+        "SELECT event_time, user_email, action_name, object_arg\n",
+        "FROM solaris_retail_demo.finops.v_pii_access_audit\n",
+        "ORDER BY event_time DESC\n",
+        "LIMIT 100"
+      ]
+    },
+    {
+      "name": "ds_queryperf",
+      "displayName": "Query performance (7d)",
+      "queryLines": [
+        "SELECT statement_preview, statement_type, duration_s, read_gb, user_email\n",
+        "FROM solaris_retail_demo.finops.v_query_performance\n",
+        "ORDER BY duration_s DESC\n",
+        "LIMIT 15"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "finops",
+      "displayName": "Platform Economics",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {"name": "title", "textbox_spec": "# Solaris Retail · Platform Economics & Audit"},
+          "position": {"x": 0, "y": 0, "width": 12, "height": 1}
+        },
+        {
+          "widget": {"name": "subtitle", "textbox_spec": "Cost is a native governance capability. Every DBU is attributed from live `system.billing.usage`; every PII column is classified and auditable. Last 30 days."},
+          "position": {"x": 0, "y": 1, "width": 12, "height": 1}
+        },
+        {
+          "widget": {
+            "name": "kpi_dbus",
+            "queries": [{"name": "kpi_dbus_q", "query": {"datasetName": "ds_usage", "fields": [{"name": "sum(dbus)", "expression": "SUM(`dbus`)"}], "disaggregated": false}}],
+            "spec": {"version": 2, "widgetType": "counter", "encodings": {"value": {"fieldName": "sum(dbus)", "displayName": "Total DBUs (30d)", "format": {"type": "number", "abbreviation": "compact", "decimalPlaces": {"type": "max", "places": 1}}}}, "frame": {"showTitle": true, "title": "Total DBUs · 30 days"}}
+          },
+          "position": {"x": 0, "y": 2, "width": 4, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "kpi_workloads",
+            "queries": [{"name": "kpi_workloads_q", "query": {"datasetName": "ds_usage", "fields": [{"name": "countdistinct(workload)", "expression": "COUNT(DISTINCT `workload`)"}], "disaggregated": false}}],
+            "spec": {"version": 2, "widgetType": "counter", "encodings": {"value": {"fieldName": "countdistinct(workload)", "displayName": "Workload types", "format": {"type": "number"}}}, "frame": {"showTitle": true, "title": "Workload categories"}}
+          },
+          "position": {"x": 4, "y": 2, "width": 4, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "kpi_pii",
+            "queries": [{"name": "kpi_pii_q", "query": {"datasetName": "ds_pii", "fields": [{"name": "count(column_name)", "expression": "COUNT(`column_name`)"}], "disaggregated": false}}],
+            "spec": {"version": 2, "widgetType": "counter", "encodings": {"value": {"fieldName": "count(column_name)", "displayName": "Governed PII columns", "format": {"type": "number"}}}, "frame": {"showTitle": true, "title": "Classified PII columns"}}
+          },
+          "position": {"x": 8, "y": 2, "width": 4, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "usage_trend",
+            "queries": [{"name": "usage_trend_q", "query": {"datasetName": "ds_usage", "fields": [{"name": "usage_date", "expression": "`usage_date`"}, {"name": "workload", "expression": "`workload`"}, {"name": "sum(dbus)", "expression": "SUM(`dbus`)"}], "disaggregated": false}}],
+            "spec": {
+              "version": 3, "widgetType": "line",
+              "encodings": {
+                "x": {"fieldName": "usage_date", "scale": {"type": "temporal"}, "displayName": "Date"},
+                "y": {"fieldName": "sum(dbus)", "scale": {"type": "quantitative"}, "displayName": "DBUs", "format": {"type": "number", "abbreviation": "compact"}},
+                "color": {"fieldName": "workload", "scale": {"type": "categorical"}, "displayName": "Workload"}
+              },
+              "frame": {"showTitle": true, "title": "DBU consumption over time, by workload"}
+            }
+          },
+          "position": {"x": 0, "y": 5, "width": 12, "height": 5}
+        },
+        {
+          "widget": {
+            "name": "by_workload",
+            "queries": [{"name": "by_workload_q", "query": {"datasetName": "ds_usage", "fields": [{"name": "workload", "expression": "`workload`"}, {"name": "sum(dbus)", "expression": "SUM(`dbus`)"}], "disaggregated": false}}],
+            "spec": {
+              "version": 3, "widgetType": "bar",
+              "encodings": {
+                "x": {"fieldName": "sum(dbus)", "scale": {"type": "quantitative"}, "displayName": "DBUs", "format": {"type": "number", "abbreviation": "compact"}},
+                "y": {"fieldName": "workload", "scale": {"type": "categorical"}, "displayName": "Workload"}
+              },
+              "frame": {"showTitle": true, "title": "DBUs by workload, full cost attribution"}
+            }
+          },
+          "position": {"x": 0, "y": 10, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "pii_table",
+            "queries": [{"name": "pii_table_q", "query": {"datasetName": "ds_pii", "fields": [{"name": "source_system", "expression": "`source_system`"}, {"name": "table_name", "expression": "`table_name`"}, {"name": "column_name", "expression": "`column_name`"}, {"name": "classification", "expression": "`classification`"}], "disaggregated": true}}],
+            "spec": {
+              "version": 2, "widgetType": "table",
+              "encodings": {"columns": [
+                {"fieldName": "source_system", "displayName": "Source system"},
+                {"fieldName": "table_name", "displayName": "Table"},
+                {"fieldName": "column_name", "displayName": "Column"},
+                {"fieldName": "classification", "displayName": "Classification"}
+              ]},
+              "frame": {"showTitle": true, "title": "Governed PII inventory, GDPR-ready"}
+            }
+          },
+          "position": {"x": 6, "y": 10, "width": 6, "height": 6}
+        },
+        {
+          "widget": {"name": "ops_header", "textbox_spec": "### Operations, who accessed PII, and what cost time\nLive from `system.access.audit` and `system.query.history`. Every access audited; every query attributed."},
+          "position": {"x": 0, "y": 16, "width": 12, "height": 1}
+        },
+        {
+          "widget": {
+            "name": "audit_table",
+            "queries": [{"name": "audit_table_q", "query": {"datasetName": "ds_audit", "fields": [{"name": "event_time", "expression": "`event_time`"}, {"name": "user_email", "expression": "`user_email`"}, {"name": "action_name", "expression": "`action_name`"}, {"name": "object_arg", "expression": "`object_arg`"}], "disaggregated": true}}],
+            "spec": {
+              "version": 2, "widgetType": "table",
+              "encodings": {"columns": [
+                {"fieldName": "event_time", "displayName": "When"},
+                {"fieldName": "user_email", "displayName": "User"},
+                {"fieldName": "action_name", "displayName": "Action"},
+                {"fieldName": "object_arg", "displayName": "Object"}
+              ]},
+              "frame": {"showTitle": true, "title": "Who accessed PII tables, last 30 days"}
+            }
+          },
+          "position": {"x": 0, "y": 17, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "queryperf_table",
+            "queries": [{"name": "queryperf_table_q", "query": {"datasetName": "ds_queryperf", "fields": [{"name": "statement_preview", "expression": "`statement_preview`"}, {"name": "statement_type", "expression": "`statement_type`"}, {"name": "duration_s", "expression": "`duration_s`"}, {"name": "read_gb", "expression": "`read_gb`"}], "disaggregated": true}}],
+            "spec": {
+              "version": 2, "widgetType": "table",
+              "encodings": {"columns": [
+                {"fieldName": "statement_preview", "displayName": "Query"},
+                {"fieldName": "statement_type", "displayName": "Type"},
+                {"fieldName": "duration_s", "displayName": "Duration (s)", "format": {"type": "number", "decimalPlaces": {"type": "max", "places": 1}}},
+                {"fieldName": "read_gb", "displayName": "Read (GB)", "format": {"type": "number", "decimalPlaces": {"type": "max", "places": 2}}}
+              ]},
+              "frame": {"showTitle": true, "title": "Slowest queries, duration & bytes (7 days)"}
+            }
+          },
+          "position": {"x": 6, "y": 17, "width": 6, "height": 6}
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {"light": "#FAF9F7", "dark": "#161311"},
+      "widgetBackgroundColor": {"light": "#FFFFFF", "dark": "#211D1A"},
+      "widgetBorderColor": {"light": "#FFFFFF", "dark": "#211D1A"},
+      "fontColor": {"light": "#1A1614", "dark": "#F0EBE6"},
+      "selectionColor": {"light": "#E30613", "dark": "#FF5A5F"},
+      "visualizationColors": ["#E30613", "#F0662E", "#F4A24C", "#2E6E7E", "#1D425C", "#7A9E9F", "#99DDB4"],
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 12,
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}
