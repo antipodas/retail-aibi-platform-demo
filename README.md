@@ -146,3 +146,7 @@ the rest of the build still completes. Re-run the deployer to retry them.
   available, the deployer prints the manual step instead of failing.
 
 Built by Pedro Algaba.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). Copyright 2026 Pedro Algaba.
