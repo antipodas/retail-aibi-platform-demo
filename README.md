@@ -7,6 +7,8 @@ workspace you are authenticated to.
 
 > Company names are fictional and every dataset is synthetic.
 
+New to Databricks? Read the [plain-English walkthrough](docs/WALKTHROUGH_FOR_BEGINNERS.md) first.
+
 ## The idea
 
 A business does not need another reporting tool. It needs one governed definition of a
@@ -50,6 +52,7 @@ be foreign catalogs, external tables, or managed ingestion, with no data movemen
 
 ```
 deploy.py                   one-shot, idempotent deployer (catalog, data, governance, dashboards, Genie, alert)
+teardown.py                 removes everything deploy.py created; --dry-run first
 sql/
   01_generate_data.sql      synthetic retail data
   02_metric_view.sql        mv_sales_performance semantic layer
@@ -68,7 +71,42 @@ assets/
   dashboard_finops.json     Platform Economics and Audit dashboard
 docs/
   QUICKSTART.md             step-by-step guide, start here
+  WALKTHROUGH_FOR_BEGINNERS.md  plain-English tour: what it shows, glossary, what you will see
 ```
+
+## Before you deploy: permissions and cost
+
+**Permissions.** The deployer runs as your user, so that user needs:
+
+- **Unity Catalog:** `CREATE CATALOG` on the metastore, or `USE CATALOG` and `CREATE SCHEMA` on
+  an existing catalog you name with `SOLARIS_CATALOG`. Creating the tables, views and functions
+  also needs `CREATE TABLE`, `CREATE VIEW` and `CREATE FUNCTION` in those schemas.
+- **Column masks and row filters:** the right to alter the tables (table owner, or `MANAGE` on them).
+  The masks check membership of the account groups `pii_readers` and `region_admins`. The deployer
+  does not create those groups. Until they exist, nobody is in them, so PII stays masked for every
+  user, admins included.
+- **Governed tags:** `APPLY TAG` on the `pii` tag. The workspace tag policy must allow the values in
+  `sql/03_governance.sql`. Values it rejects are skipped (see Troubleshooting).
+- **System tables** read by the FinOps and lineage views (`system.access`, `system.query`,
+  `system.billing`). A metastore admin grants read access. Without it the deploy can stop at the
+  lineage or operations step.
+- **Workspace:** `CAN MANAGE` on your home folder, where the deployer writes the dashboards, notebooks
+  and alert. Dashboards also need the **Databricks SQL access** entitlement.
+- **Compute:** `CAN USE` on a serverless SQL warehouse. Genie needs the same warehouse access, and
+  Databricks Assistant must be enabled for the workspace.
+- **Teardown** needs the same rights, plus ownership of the catalog (a metastore admin or the catalog
+  owner), because it drops the objects the deployer created.
+
+**Cost.** Nothing this demo creates keeps compute running while idle:
+
+- The deployer creates no SQL warehouse, job or cluster. It uses an existing warehouse (a serverless
+  one is preferred), and compute runs only while queries run. Pin the warehouse with `--warehouse`.
+  If that warehouse is not serverless, set its auto stop to 10 minutes or less before you deploy.
+  The deployer does not change warehouse settings.
+- The tables, views and functions cost storage only, which is small (about 1.9M sales rows).
+- Dashboards and the Genie space use compute only while someone opens them or asks a question.
+- The SQL alert is created **paused**. It bills only if you resume it, and then it runs daily on the
+  warehouse.
 
 ## Deploy
 
@@ -123,6 +161,44 @@ the rest of the build still completes. Re-run the deployer to retry them.
 
 3. Optional: resume the inventory alert. It is created paused, so nothing runs on a
    schedule after a deploy. To demo the daily check, resume it in the SQL Alerts UI.
+
+## Clean up
+
+Check first. This lists each demo object that still exists and whether it bills while idle. It
+changes nothing and needs no warehouse:
+
+```bash
+python3 teardown.py --profile my-workspace --dry-run
+```
+
+Remove the demo. The script shows the same list and asks you to type `DELETE` (add `--yes` to skip
+the prompt):
+
+```bash
+python3 teardown.py --profile my-workspace          # asks for DELETE
+python3 teardown.py --profile my-workspace --yes    # no prompt
+```
+
+Use the same `--parent-path` and `SOLARIS_CATALOG` you deployed with, if you set them. Teardown
+removes, in dependency order, the SQL alert, the Genie space, both dashboards, the notebooks, the
+views, tables and functions, the six demo schemas, and the catalog. Then it checks again, and it
+exits with an error if anything from the demo is left.
+
+- Dashboards, the Genie space and the alert go to the workspace trash. Databricks deletes a trashed
+  alert for good after 30 days.
+- A folder is removed only if it is empty. Anything you added yourself stays.
+- The catalog is dropped only if `deploy.py` created it (the catalog carries a marker comment).
+  A catalog you made yourself is never touched. A catalog created by an older version of
+  `deploy.py` has no marker, so it is kept. Empty, it costs nothing; drop it with
+  `databricks catalogs delete solaris_retail_demo` if you want it gone. Anything you added to a demo schema is listed as
+  kept, and its schema and the catalog stay with it.
+- The SQL warehouse is never touched, because the deployer does not create one.
+- The groups `pii_readers` and `region_admins` are not created by the deployer, so teardown leaves
+  them alone. If you created them with `scripts/automate_ops.py --apply`, delete them yourself.
+
+**What bills while idle:** nothing the demo creates, except the alert if you resumed it. The demo
+data is small storage, and teardown removes it. If you leave the demo deployed on purpose, create a
+budget alert in the account console, so a forgotten workspace cannot bill quietly for a month.
 
 ## Troubleshooting
 

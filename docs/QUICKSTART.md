@@ -2,7 +2,8 @@
 
 This is the "never seen this repo before" guide. Follow it top to bottom and you'll
 have the whole demo live in one workspace, and know exactly what to click to make
-each **wow moment** land.
+each **wow moment** land. New to Databricks? Read the
+[plain-English walkthrough](WALKTHROUGH_FOR_BEGINNERS.md) first.
 
 > The demo tells one story: **the business doesn't need a new reporting tool, it
 > needs a platform that turns data into governed, actionable evidence.** It follows
@@ -44,6 +45,9 @@ All of it is code in this repo, reproducible and multi-environment.
    `pip install databricks-sdk`
 4. A **serverless SQL warehouse** in the workspace (the deployer auto-discovers one;
    pin it with `--warehouse <id>` if you prefer).
+5. **Permissions and cost:** the catalog, governance, workspace and warehouse rights the deploy
+   needs, and what bills while idle, are listed in the README section
+   *Before you deploy: permissions and cost*.
 
 ---
 
@@ -117,6 +121,23 @@ Or just follow the table below. Open `docs/links.md` for the exact URLs. Act by 
 | PII-access audit shows few/no rows | `system.access.audit` fills as people query; `request_params` values may be masked for non-admins. The view still runs. |
 | Alert step prints "API not available" | Create it from `solaris_retail_demo.governance.v_inventory_anomalies` in the SQL Alerts UI. |
 | `! skipped ... system table is still synchronizing` | `system.access.table_lineage` was not usable right after the workspace was created. Re-run `python3 deploy.py --profile my-workspace --skip-data` later to create `v_metric_lineage`. |
+
+---
+
+## 7. Clean up
+
+Check what is still deployed first. This read-only run lists each demo object and whether it
+bills while idle, and it needs no warehouse:
+
+```bash
+python3 teardown.py --profile my-workspace --dry-run
+```
+
+To remove the demo, run the same command without `--dry-run`. It shows the list and asks you to
+type `DELETE` (add `--yes` to skip the prompt). It removes the alert, Genie space, dashboards,
+notebooks, views, tables, functions, schemas and catalog, then checks again. Use the same
+`--parent-path` and `SOLARIS_CATALOG` you deployed with, if you set them. The README section
+*Clean up* explains what is kept on purpose and what goes to the trash.
 
 ---
 

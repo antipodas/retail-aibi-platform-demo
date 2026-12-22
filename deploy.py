@@ -53,6 +53,9 @@ DASH_SALES_NAME = "Solaris Retail · Net Revenue Performance"
 DASH_FINOPS_NAME = "Solaris Retail · Platform Economics & Audit"
 ALERT_NAME = "Solaris Retail · Inventory Anomaly (store stockout)"
 NOTEBOOK_NAME = "q2_vs_q1_analysis"
+# Catalog comment that marks a catalog as created by this demo. teardown.py only drops a
+# catalog that carries it, so a catalog you made yourself is never removed.
+DEMO_MARKER = "Solaris Retail AI/BI demo, created by deploy.py (teardown.py removes it)"
 
 
 # --------------------------------------------------------------------------
@@ -176,7 +179,7 @@ def ensure_warehouse(profile: str, override: str | None) -> str:
 
 def step_catalog(profile: str) -> None:
     print("\n[1/6] Catalog + schemas")
-    dbx(profile, "catalogs", "create", CATALOG, check=False)
+    dbx(profile, "catalogs", "create", CATALOG, "--comment", DEMO_MARKER, check=False)
     for s in SCHEMAS:
         dbx(profile, "schemas", "create", s, CATALOG, check=False)
 
